@@ -1,0 +1,2 @@
+# The WixQA files must stay byte-identical to the published dataset revision.
+data/** -text
