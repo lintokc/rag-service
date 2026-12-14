@@ -1,0 +1,44 @@
+name: rag-service
+
+x-app: &app
+  build: .
+  image: rag-service:local
+  environment:
+    QDRANT_URL: http://qdrant:6333
+    QDRANT_COLLECTION: ${QDRANT_COLLECTION:-wixqa_kb}
+    DATA_DIR: /srv/data/wixqa
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  volumes:
+    - ./data:/srv/data:ro
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    ports:
+      - "${QDRANT_PORT:-6333}:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  # One-shot job: validates the KB and (next step) builds the index, then exits.
+  ingest:
+    <<: *app
+    command: ["python", "-m", "app.ingest"]
+    depends_on:
+      - qdrant
+    restart: "no"
+
+  api:
+    <<: *app
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  qdrant_data:
